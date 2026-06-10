@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Calculadora de precios DTF</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:#f4f6f8; font-family:system-ui,-apple-system,sans-serif; color:#1d2733; }
+  input[type=number]::-webkit-outer-spin-button,
+  input[type=number]::-webkit-inner-spin-button { -webkit-appearance:none; margin:0; }
+  input[type=number] { -moz-appearance:textfield; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+<script type="text/babel">
+const { useState, useMemo, useEffect } = React;
+
+const CLP = (n) => "$" + Math.round(n).toLocaleString("es-CL");
+
+const DEFAULT_COSTS = [
+  { id: "polera", label: "Polera de algodón (lisa)", icon: "👕", value: 2500 },
+  { id: "film", label: "Film DTF (transfer impreso)", icon: "🎞️", value: 450 },
+  { id: "polvo", label: "Polvo termoadhesivo", icon: "🧂", value: 250 },
+  { id: "prensa", label: "Prensa (energía y desgaste)", icon: "🔥", value: 300 },
+  { id: "empaque", label: "Empaque (bolsa, etiqueta)", icon: "📦", value: 300 },
+  { id: "despacho", label: "Despacho / manejo (prom.)", icon: "🚚", value: 400 },
+];
+
+const STORAGE_KEY = "calc_dtf_v1";
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch { return null; }
+}
+
+function App() {
+  const saved = loadState();
+  const [costs, setCosts] = useState(saved?.costs || DEFAULT_COSTS);
+  const [margin, setMargin] = useState(saved?.margin ?? 100);
+  const [price, setPrice] = useState(saved?.price ?? null);
+  const [newLabel, setNewLabel] = useState("");
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ costs, margin, price }));
+    } catch {}
+  }, [costs, margin, price]);
+
+  const totalCost = useMemo(
+    () => costs.reduce((s, c) => s + (Number(c.value) || 0), 0),
+    [costs]
+  );
+
+  const suggestedPrice = totalCost * (1 + margin / 100);
+  const effectivePrice = price !== null && price !== "" ? Number(price) : suggestedPrice;
+  const profit = effectivePrice - totalCost;
+  const realMargin = totalCost > 0 ? (profit / totalCost) * 100 : 0;
+
+  const updateCost = (id, v) =>
+    setCosts((cs) => cs.map((c) => (c.id === id ? { ...c, value: v } : c)));
+  const removeCost = (id) => setCosts((cs) => cs.filter((c) => c.id !== id));
+  const addCost = () => {
+    if (!newLabel.trim()) return;
+    setCosts((cs) => [...cs, { id: "x" + Date.now(), label: newLabel.trim(), icon: "•", value: 0 }]);
+    setNewLabel("");
+  };
+  const reset = () => {
+    if (confirm("¿Restablecer los valores de ejemplo? Se perderán tus cambios.")) {
+      setCosts(DEFAULT_COSTS); setMargin(100); setPrice(null);
+    }
+  };
+
+  const C = { navy:"#0f2c4d", blue:"#2f6fd0", green:"#1f9d6b", red:"#ff5e4d", bg:"#f4f6f8" };
+
+  return (
+    <div style={{ minHeight:"100vh", padding:16 }}>
+      <div style={{ maxWidth:720, margin:"0 auto" }}>
+        <div style={{ background:`linear-gradient(135deg,${C.navy},#16456f)`, color:"#fff", borderRadius:16, padding:"22px 24px", marginBottom:16 }}>
+          <div style={{ fontSize:12, letterSpacing:2, color:"#5fd0c5", fontWeight:700, textTransform:"uppercase" }}>Calculadora · Estampado DTF</div>
+          <h1 style={{ fontSize:26, margin:"4px 0 0", fontWeight:800 }}>¿Cuánto me queda por polera?</h1>
+          <p style={{ fontSize:13, opacity:0.85, marginTop:6 }}>Edita tus costos, ajusta el margen y mira tu ganancia al instante. Tus datos se guardan en este dispositivo.</p>
+        </div>
+
+        <Card title="1 · Tus costos" color={C.green}>
+          {costs.map((c) => (
+            <div key={c.id} style={{ display:"flex", alignItems:"center", gap:10, padding:"8px 0", borderBottom:"1px solid #eef1f4" }}>
+              <span style={{ fontSize:18, width:24, textAlign:"center" }}>{c.icon}</span>
+              <span style={{ flex:1, fontSize:14 }}>{c.label}</span>
+              <div style={{ display:"flex", alignItems:"center", background:"#f4f6f8", borderRadius:8, padding:"4px 8px" }}>
+                <span style={{ color:"#7a8a9a", fontSize:14 }}>$</span>
+                <input type="number" value={c.value} onChange={(e)=>updateCost(c.id,e.target.value)}
+                  style={{ width:80, border:"none", background:"transparent", textAlign:"right", fontSize:14, fontWeight:700, color:C.navy, outline:"none" }} />
+              </div>
+              <button onClick={()=>removeCost(c.id)} style={{ border:"none", background:"transparent", color:"#c0c9d2", cursor:"pointer", fontSize:18, lineHeight:1 }}>×</button>
+            </div>
+          ))}
+          <div style={{ display:"flex", gap:8, marginTop:12 }}>
+            <input value={newLabel} onChange={(e)=>setNewLabel(e.target.value)} onKeyDown={(e)=>e.key==="Enter"&&addCost()}
+              placeholder="Agregar otro costo (ej: comisión app)"
+              style={{ flex:1, border:"1px solid #dde3e9", borderRadius:8, padding:"8px 10px", fontSize:13, outline:"none" }} />
+            <button onClick={addCost} style={{ border:"none", background:C.green, color:"#fff", borderRadius:8, padding:"8px 16px", fontWeight:700, cursor:"pointer", fontSize:13 }}>+ Agregar</button>
+          </div>
+          <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginTop:14, background:"#eafaf3", borderRadius:10, padding:"12px 16px" }}>
+            <span style={{ fontWeight:800, color:C.green, textTransform:"uppercase", fontSize:14 }}>Costo total</span>
+            <span style={{ fontWeight:800, color:C.green, fontSize:20 }}>{CLP(totalCost)}</span>
+          </div>
+        </Card>
+
+        <Card title="2 · Margen de ganancia" color={C.blue}>
+          <div style={{ display:"flex", justifyContent:"space-between", alignItems:"baseline", marginBottom:8 }}>
+            <span style={{ fontSize:14 }}>Margen sobre el costo</span>
+            <span style={{ fontWeight:800, fontSize:22, color:C.blue }}>{margin}%</span>
+          </div>
+          <input type="range" min="0" max="250" step="5" value={margin}
+            onChange={(e)=>{ setMargin(Number(e.target.value)); setPrice(null); }}
+            style={{ width:"100%", accentColor:C.blue }} />
+          <div style={{ display:"flex", justifyContent:"space-between", fontSize:11, color:"#7a8a9a", marginTop:2 }}>
+            <span>0%</span><span>Nuevo 30-50%</span><span>Medio 50-100%</span><span>Premium 200%+</span>
+          </div>
+          <div style={{ display:"flex", gap:6, marginTop:12, flexWrap:"wrap" }}>
+            {[30,50,100,150,200].map((m)=>(
+              <button key={m} onClick={()=>{ setMargin(m); setPrice(null); }}
+                style={{ border: margin===m?`2px solid ${C.blue}`:"1px solid #dde3e9", background: margin===m?"#eef3fb":"#fff", color:C.navy, borderRadius:20, padding:"5px 14px", fontSize:12, fontWeight:700, cursor:"pointer" }}>
+                {m}%
+              </button>
+            ))}
+          </div>
+        </Card>
+
+        <div style={{ background:`linear-gradient(135deg,${C.navy},#16456f)`, color:"#fff", borderRadius:16, padding:"22px 24px", marginBottom:16 }}>
+          <div style={{ fontSize:12, color:"#9fd0ff", textTransform:"uppercase", letterSpacing:1, fontWeight:700, marginBottom:14 }}>3 · Tu resultado</div>
+          <div style={{ display:"flex", gap:12, flexWrap:"wrap" }}>
+            <ResultBox label="Costo total" value={CLP(totalCost)} sub="lo que inviertes" color="#cdd9e6" />
+            <ResultBox label="Precio de venta" value={CLP(effectivePrice)} sub="lo que cobras" color="#5fd0c5" big />
+            <ResultBox label="Te queda (ganancia)" value={CLP(profit)} sub={`margen real ${realMargin.toFixed(0)}%`} color={profit>=0?"#5fd0c5":"#ff8a7d"} big />
+          </div>
+          <div style={{ marginTop:18, paddingTop:16, borderTop:"1px solid rgba(255,255,255,.15)" }}>
+            <div style={{ fontSize:13, marginBottom:6, opacity:0.85 }}>¿Quieres poner tú el precio final? (opcional)</div>
+            <div style={{ display:"flex", alignItems:"center", gap:8 }}>
+              <div style={{ display:"flex", alignItems:"center", background:"rgba(255,255,255,.12)", borderRadius:8, padding:"8px 12px", flex:1 }}>
+                <span style={{ color:"#9fd0ff" }}>$</span>
+                <input type="number" value={price ?? ""} placeholder={Math.round(suggestedPrice).toString()}
+                  onChange={(e)=>setPrice(e.target.value)}
+                  style={{ flex:1, border:"none", background:"transparent", color:"#fff", fontSize:16, fontWeight:700, marginLeft:6, outline:"none" }} />
+              </div>
+              {price !== null && price !== "" && (
+                <button onClick={()=>setPrice(null)} style={{ border:"1px solid rgba(255,255,255,.3)", background:"transparent", color:"#fff", borderRadius:8, padding:"8px 14px", fontSize:12, cursor:"pointer" }}>Usar sugerido</button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <Card title="Guía de precios por gama" color={C.red}>
+          <Row a="Económica · diseños simples" b="$6.990 – $8.990" />
+          <Row a="Media · buena calidad (la más vendida)" b="$9.990 – $14.990" />
+          <Row a="Premium · exclusiva" b="$15.990 – $24.990+" last />
+          <p style={{ fontSize:12, color:"#7a8a9a", marginTop:12, lineHeight:1.5 }}>
+            Valores referenciales en CLP. No olvides incluir costos ocultos: tu tiempo, electricidad y comisiones de las plataformas donde vendas.
+          </p>
+        </Card>
+
+        <div style={{ textAlign:"center", marginBottom:24 }}>
+          <button onClick={reset} style={{ border:"1px solid #dde3e9", background:"#fff", color:"#7a8a9a", borderRadius:8, padding:"8px 18px", fontSize:12, cursor:"pointer" }}>Restablecer valores de ejemplo</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Card({ title, color, children }) {
+  return (
+    <div style={{ background:"#fff", borderRadius:16, padding:"18px 20px", marginBottom:16, boxShadow:"0 4px 18px rgba(15,44,77,.06)" }}>
+      <div style={{ fontWeight:800, fontSize:15, textTransform:"uppercase", letterSpacing:0.5, color, marginBottom:12 }}>{title}</div>
+      {children}
+    </div>
+  );
+}
+function ResultBox({ label, value, sub, color, big }) {
+  return (
+    <div style={{ flex: big?"1 1 160px":"1 1 120px", background:"rgba(255,255,255,.08)", borderRadius:12, padding:"14px 16px" }}>
+      <div style={{ fontSize:12, opacity:0.8 }}>{label}</div>
+      <div style={{ fontSize: big?26:20, fontWeight:800, color, margin:"2px 0", lineHeight:1.1 }}>{value}</div>
+      <div style={{ fontSize:11, opacity:0.7 }}>{sub}</div>
+    </div>
+  );
+}
+function Row({ a, b, last }) {
+  return (
+    <div style={{ display:"flex", justifyContent:"space-between", padding:"9px 0", borderBottom: last?"none":"1px solid #eef1f4", fontSize:14 }}>
+      <span>{a}</span>
+      <span style={{ fontWeight:700, color:"#0f2c4d" }}>{b}</span>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
